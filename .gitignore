@@ -1,0 +1,11 @@
+.builddeps/
+__pycache__/
+build/
+dist/
+loltext.ico
+*.db*
+player_report.html
+*.log
+.env
+*.zip
+*.exe
