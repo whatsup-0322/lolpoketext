@@ -1,0 +1,70 @@
+name: Verify and attach Windows archives
+on:
+  release:
+    types: [published]
+permissions:
+  contents: write
+jobs:
+  attach:
+    if: github.event.release.tag_name == 'archive-1.x' || github.event.release.tag_name == 'v1.5.0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Fetch fixed archive data and original public package
+        run: |
+          curl -fsSL --retry 3 https://github.com/whatsup-0322/lolpoketext/archive/6e4a0c17cf1f1eb1e959498b5d74b9b90d089635.tar.gz | tar xz
+          cat lolpoketext-*/bundle/part* > parts.zip
+          echo "61d9a2f17439a93280db9fed0d4091db8c455925859fdea2c9271987f9ef6810  parts.zip" | sha256sum -c -
+          curl -fsSLO --retry 3 https://github.com/whatsup-0322/lolpoketext/releases/download/v1.1.1/loltext-windows-1.1.1.zip
+          python -m pip install --only-binary=:all: bsdiff4==1.4.4
+      - name: Restore packages and check SHA-256
+        shell: python
+        run: |
+          from pathlib import Path
+          import zipfile,bsdiff4,hashlib,json,struct
+          out=Path('verified')
+          out.mkdir(exist_ok=True)
+          parts=zipfile.ZipFile('parts.zip')
+          manifest=json.loads(parts.read('manifest'))
+          sha=lambda data:hashlib.sha256(data).hexdigest()
+          base={}
+          for index,(name,(digest,recipe)) in enumerate(manifest.items()):
+           if not index:
+            data=Path(name).read_bytes()
+            start=0
+            for i in zipfile.ZipFile(name).infolist():
+             pos=i.header_offset
+             offset=pos+30+sum(struct.unpack_from('<HH',data,pos+26))
+             base[sha(data[start:offset])]=data[start:offset]
+             start=offset+i.compress_size
+             block=data[offset:offset+i.compress_size]
+             base[sha(block)]=block
+             if i.filename.endswith('/loltext.exe'):previous=block
+            base[sha(data[start:])]=data[start:]
+           else:
+            data=bytearray()
+            for op,key in recipe:
+             if op=='base':block=base[key]
+             elif op=='literal':block=parts.read(key)
+             else:
+              previous=block=bsdiff4.patch(previous,parts.read(key))
+             data.extend(block)
+            (out/name).write_bytes(data)
+           if sha(data)!=digest:raise ValueError(name)
+           print(name,digest)
+      - name: Attach missing verified packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release view "$TAG" --json assets --jq '.assets[].name' > existing
+          for file in verified/*.zip; do
+            name=$(basename "$file")
+            if [[ "$name" == loltext-windows-1.5.0.zip ]]; then
+              [[ "$TAG" == v1.5.0 ]] || continue
+            else
+              [[ "$TAG" == archive-1.x ]] || continue
+            fi
+            grep -Fxq "$name" existing || gh release upload "$TAG" "$file"
+          done
