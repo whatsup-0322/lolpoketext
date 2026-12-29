@@ -4,7 +4,7 @@ import sqlite3
 import time
 from dataclasses import dataclass
 
-from lcu_tracker import parse_match, save_match
+from lcu_tracker import parse_match, save_match, match_time
 
 
 @dataclass
@@ -83,15 +83,20 @@ def sync_history(client, conn, progress=None) -> SyncResult:
             result.warning = "列表已返回重复页，已停止翻页。"
             break
         pages.add(ids)
-        for gid in ids:
+        for gid, listing in zip(ids, rows):
             result.seen += 1
             try:
                 if gid is None:
                     raise ValueError("Missing game ID")
                 if conn.execute("SELECT 1 FROM matches WHERE game_id=?", (gid,)).fetchone():
+                    if match_time(listing):
+                        with conn:
+                            conn.execute("UPDATE matches SET started_ms=? WHERE game_id=? AND started_ms IS NULL",
+                                         (match_time(listing), gid))
                     result.skipped += 1
                 else:
                     parsed = parse_match(_fetch(client.match_detail, gid))
+                    parsed["started_ms"] = parsed.get("started_ms") or match_time(listing)
                     if parsed["game_id"] != gid:
                         raise ValueError("Mismatched game ID")
                     if save_match(conn, parsed):

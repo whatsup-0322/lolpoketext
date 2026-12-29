@@ -95,3 +95,17 @@ class TrayTests(unittest.TestCase):
         message, color = self.app._sync()
         self.assertIn("新增 2", message)
         self.assertIn("对局: 2", message)
+
+    @patch("loltext_gui.local_ids",return_value=list(range(50,190)))
+    @patch("loltext_gui.discover_lcu")
+    @patch("loltext_gui.LCUClient")
+    def test_recent_sync_independent_of_old_log_requests(self,client,discover,logs):
+        api=client.return_value
+        api.current_summoner={"summonerId":"1","puuid":"test-1"}
+        api.match_history.side_effect=[[{"gameId":42}],[]]
+        from test_postgame import sample
+        api.match_detail.return_value=sample()
+        message,_=self.app._sync()
+        self.assertIn("新增 1",message)
+        self.assertEqual(api.match_detail.call_count,1)
+        self.assertTrue(self.app.db_path.with_name("encounters.html").exists())

@@ -5,7 +5,11 @@ dist/
 loltext.ico
 *.db*
 player_report.html
+encounters.html
 *.log
 .env
 *.zip
 *.exe
+
+/backups/
+/userdata/

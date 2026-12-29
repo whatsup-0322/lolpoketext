@@ -1,3 +1,4 @@
+import os
 import runpy
 import sqlite3
 import sys
@@ -18,11 +19,13 @@ class IntegrationTests(unittest.TestCase):
         self.db = Path(folder.name) / "match_data.db"
 
     def test_frozen_default_database(self):
-        with patch.object(sys, "frozen", True, create=True), patch.object(
-            sys, "executable", str(self.db.with_name("loltext.exe"))
+        with patch.dict(os.environ,USERPROFILE=str(self.db.parent)), patch.object(
+            sys,"frozen",True,create=True
         ):
-            module = runpy.run_path(gui.__file__)
-            self.assertEqual(module["TrayApp"]().db_path, self.db.resolve())
+            for version in ("v1.4.0","next-version"):
+                with patch.object(sys,"executable",str(self.db.parent/version/"loltext.exe")):
+                    module=runpy.run_path(gui.__file__)
+                    self.assertEqual(module["TrayApp"]().db_path,self.db.parent/".lolpoketext"/"match_data.db")
 
     def run_worker(self, app, callback):
         app._tray = Mock()

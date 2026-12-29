@@ -311,6 +311,8 @@ def init_db(db_path: Path) -> sqlite3.Connection:
         CREATE INDEX IF NOT EXISTS idx_participants_champion
             ON participants(champion_name);
     """)
+    if "started_ms" not in {r[1] for r in conn.execute("PRAGMA table_info(matches)")}:
+        conn.execute("ALTER TABLE matches ADD COLUMN started_ms INTEGER")
     if "queue_id" not in {r[1] for r in conn.execute("PRAGMA table_info(matches)")}:
         conn.execute("ALTER TABLE matches ADD COLUMN queue_id INTEGER")
     conn.executescript("""
@@ -358,6 +360,34 @@ def recover_queues(conn, client, progress=None):
         if progress:
             progress(index, len(pending))
         time.sleep(0.12)
+
+
+def match_time(data):
+    for field in ("gameStartTimestamp", "gameCreation"):
+        value = data.get(field)
+        if str(value).isdecimal() and len(str(value)) == 13:
+            ms = int(value)
+            if 1230768000000 <= ms <= (time.time()+300)*1000:
+                return ms
+    return None
+
+
+def recover_times(conn, client):
+    """Backfill a bounded batch without replacing a verified timestamp."""
+    pending = conn.execute("""SELECT game_id FROM ranked_matches
+        WHERE started_ms IS NULL ORDER BY game_id DESC LIMIT 20""").fetchall()
+    for (gid,) in pending:
+        try:
+            detail = client.match_detail(gid)
+            ms = match_time(detail)
+            if ms and int(detail.get("gameId") or detail.get("gameid") or 0) == gid:
+                with conn:
+                    conn.execute("UPDATE matches SET started_ms=? WHERE game_id=? AND started_ms IS NULL",
+                                 (ms, gid))
+        except (OSError, ValueError, AttributeError, TypeError, RuntimeError) as exc:
+            if getattr(getattr(exc, "response", None), "status_code", None) != 404:
+                break
+        time.sleep(0.2)
 
 
 def parse_match(match_data: dict) -> dict:
@@ -420,6 +450,10 @@ def parse_match(match_data: dict) -> dict:
             raise ValueError(f"Invalid team: {tid}")
         win = next((obj["win"] for obj in (p, stats, nested, identity)
                     if obj.get("win") is not None), team_win.get(tid))
+        if mode == "CLASSIC" and queue_number(match_data) in (420, 422, 440, 710):
+            values = [stats.get(key, player.get(key)) for key in ("kills", "deaths", "assists")]
+            if name == "Unknown" or any(type(v) is not int or v < 0 for v in values):
+                raise ValueError("Incomplete ranked player")
         participants.append({
             "summoner_name": name,
             "summoner_id": str(sid) if sid else None,
@@ -435,6 +469,7 @@ def parse_match(match_data: dict) -> dict:
     return {
         "game_id": game_id,
         "game_mode": mode,
+        "started_ms": match_time(match_data),
         "queue_id": queue_number(match_data),
         "duration": match_data.get("gameDuration") or match_data.get("game_length", 0),
         "participants": participants,
@@ -447,11 +482,14 @@ def save_match(conn: sqlite3.Connection, parsed: dict) -> int:
         raise ValueError("Invalid or empty match")
     with conn:
         cursor = conn.execute(
-            """INSERT INTO matches (game_id, game_mode, game_duration, queue_id)
-               VALUES (?, ?, ?, ?) ON CONFLICT(game_id) DO NOTHING""",
-            (parsed["game_id"], parsed["game_mode"], parsed["duration"], parsed.get("queue_id")),
+            """INSERT INTO matches (game_id, game_mode, game_duration, queue_id, started_ms)
+               VALUES (?, ?, ?, ?, ?) ON CONFLICT(game_id) DO NOTHING""",
+            (parsed["game_id"], parsed["game_mode"], parsed["duration"], parsed.get("queue_id"), parsed.get("started_ms")),
         )
         if cursor.rowcount == 0:
+            if parsed.get("started_ms"):
+                conn.execute("UPDATE matches SET started_ms=? WHERE game_id=? AND started_ms IS NULL",
+                             (parsed["started_ms"],parsed["game_id"]))
             return 0
         conn.executemany(
             """INSERT INTO participants
@@ -593,8 +631,8 @@ def run_daemon(client: LCUClient, conn: sqlite3.Connection, poll_interval: float
 def main():
     parser = argparse.ArgumentParser(description="英雄联盟对局自动记录器")
     parser.add_argument("--lol-dir", type=Path, help="LOL 安装目录")
-    parser.add_argument("--db", type=Path, default=Path(__file__).resolve().with_name("match_data.db"),
-                        help="SQLite 数据库路径 (默认: 脚本目录下的 match_data.db)")
+    parser.add_argument("--db", type=Path, default=None,
+                        help="SQLite 数据库路径 (默认: 当前用户共享数据库)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", action="store_true", help="手动记录最近一局（默认）")
     mode.add_argument("--daemon", action="store_true", help="自动监控模式（打完自动记录）")
@@ -603,6 +641,9 @@ def main():
     parser.add_argument("--stats", action="store_true", help="打印统计后退出")
     args = parser.parse_args()
 
+    if args.db is None:
+        from storage import default_db, prepare
+        args.db = prepare(default_db())
     conn = init_db(args.db)
     try:
         if args.stats:

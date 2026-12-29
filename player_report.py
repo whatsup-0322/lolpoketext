@@ -1,5 +1,6 @@
 """Offline player encounter report."""
 import sqlite3
+from hero_icons import hero, css
 from contextlib import closing
 from fractions import Fraction
 from html import escape
@@ -58,7 +59,7 @@ def _table(rows, marked):
     for row in rows:
         cells = []
         for i, value in enumerate(row):
-            text = escape(str(value))
+            text = hero(value) if len(row)==6 and i==3 else escape(str(value))
             if i in marked and value:
                 text = f"<mark>{text}</mark>"
             cells.append(f"<td>{text}</td>")
@@ -68,18 +69,26 @@ def _table(rows, marked):
 def _render(conn):
     games, local, summary, details = report_data(conn)
     note = "已排除已识别的本机账号。" if local else "未识别本机账号，相遇列表可能包含本人。"
-    return _PAGE.substitute(count=len(summary), total=games, note=note,
+    return _PAGE.substitute(portraits=css(),count=len(summary), total=games, note=note,
                             summary="".join(_table(summary, {4})), details="".join(_table(details, {1,5})))
 
 
 def export_report(db_path: Path) -> Path:
+    from encounters import render_index
     output = db_path.with_name("player_report.html")
-    if output.resolve() == db_path.resolve():
+    index = db_path.with_name("encounters.html")
+    if db_path.resolve() in (index.resolve(), output.resolve()):
         raise ValueError("数据库路径与报告路径冲突")
     with closing(sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
         conn.row_factory = sqlite3.Row
         conn.execute("BEGIN")
         html = _render(conn)
+        page = render_index(conn)
+    _write_page(index, page)
+    return _write_page(output, html)
+
+
+def _write_page(output, html):
     with NamedTemporaryFile(dir=output.parent, delete=False, mode="w", encoding="utf8") as f:
         temp = Path(f.name)
         try:
@@ -97,7 +106,7 @@ def export_report(db_path: Path) -> Path:
 
 _PAGE = Template("""<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>排位玩家相遇记录 · LoLText</title>
+$portraits<title>排位玩家相遇记录 · LoLText</title>
 <style>
 *{box-sizing:border-box}body{margin:0 auto;padding:32px 5%;max-width:1150px;background:#101925;color:#edf4fb;font:15px/1.6 "Microsoft YaHei",sans-serif}
 a{color:#60e2cd;margin-right:22px}header{border-top:3px solid #60e2cd;padding:22px 0}b{color:#60e2cd;letter-spacing:2px}
@@ -113,7 +122,7 @@ mark{background:#503343;color:#ffbdad;padding:3px 9px;border-radius:7px}
 </style>
 <header><b>LOLTEXT　/　战绩档案</b><h1>排位玩家相遇记录</h1>
 <p>共 $total 场对局 · $count 名玩家　$note</p>
-<p><a href="#encounters">相遇清单</a><a href="#lowest">逐场最低 KDA ↓</a></p>
+<p><a href="encounters.html">相遇记录 · 逐局查看</a><a href="#encounters">相遇清单</a><a href="#lowest">逐场最低 KDA ↓</a></p>
 <input type="search" placeholder="搜索玩家、对局编号或英雄" aria-label="搜索记录"></header>
 <h2 id="encounters">相遇次数</h2><p>按玩家 ID 合并，显示编号最大一局的昵称。缺少 ID 时逐条列出。胜场和胜率按该玩家的战绩计算。</p>
 <section><table><thead><tr><th>玩家</th><th>相遇</th><th>胜场</th><th>胜率</th><th>全场最低 KDA 次数</th></tr></thead>
