@@ -1,6 +1,12 @@
 # lolpoketext · 英雄联盟排位相遇记录器
 
-**[下载 Windows 版 v1.5.1](https://github.com/whatsup-0322/lolpoketext/releases/download/v1.5.1/loltext-windows-1.5.1.zip)** · [历史版本](docs/releases.md) · [更新日志](CHANGELOG.md) · [备份与恢复](docs/backup.md)
+**[下载 Windows 版 v1.6.0](https://github.com/whatsup-0322/lolpoketext/releases/download/v1.6.0/loltext-windows-1.6.0.zip)** · [历史版本](docs/releases.md) · [更新日志](CHANGELOG.md) · [备份与恢复](docs/backup.md)
+
+## 1.6.0 · 月夜港湾
+
+![派克名单界面，使用模拟数据](https://raw.githubusercontent.com/whatsup-0322/lolpoketext/v1.6.0/docs/images/ledger-1.6.png)
+
+点击玩家查看点名记录，选择具体对局后，右侧显示英雄、战绩和私人备注。胜负条从左到右按时间由近到远，青色为我方胜，红色为我方负，灰色表示未知。点击「回看这局」可查看全员和修改点名。截图使用模拟数据。
 
 ## 1.5.1 · 派克名单
 

@@ -89,6 +89,7 @@ def run():
             win.mark_filters["重复点名"].invoke()
             root.update()
             assert not marks.get_children()
+            assert win.profile.heading.get() == "暂无匹配玩家"
             win.mark_filters["全部"].invoke()
             root.update()
             assert len(marks.get_children()) == 2
@@ -102,6 +103,16 @@ def run():
             marks.selection_set("g13")
             root.update()
             assert "上次配合很好" in win.note_preview.get()
+            assert win.profile.heading.get().startswith("Demo3")
+            assert "上次配合很好" in win.profile.note.get()
+            assert win.profile.game.get().startswith("#")
+            win.profile.open.invoke()
+            root.update()
+            assert tabs.index("current")==0 and tree.exists("13"),errors
+            tabs.select(1)
+            root.update()
+            assert win.profile.heading.get().startswith("Demo3")
+            assert not errors,errors
             root.live_state=("选人阶段","1",[("Demo3#1003","3","队友"),("新玩家#123","88","队友")])
             tabs.select(4)
             root.update()
@@ -116,7 +127,7 @@ def run():
             assert all(public.item(k,"image") for k in public.get_children(group[0]))
             tabs.select(3)
             root.update()
-            box=next(widgets(win,tk.Text))
+            box=next(widgets(tabs.nametowidget(tabs.tabs()[3]),tk.Text))
             assert "Demo3#1003" in box.get("1.0","end")
             assert set(hits.get_children())=={"g3","g13"}
             tabs.select(4)
@@ -139,7 +150,7 @@ def run():
             while not hits.get_children() and time.monotonic()<until:
                 time.sleep(.05)
                 root.update()
-            assert set(hits.get_children())=={"g2","g12"}, (errors,next(widgets(win,tk.Text)).get("1.0","end"),[w["text"] for w in widgets(win,tk.Label)])
+            assert set(hits.get_children())=={"g2","g12"}, (errors,next(widgets(tabs.nametowidget(tabs.tabs()[3]),tk.Text)).get("1.0","end"),[w["text"] for w in widgets(win,tk.Label)])
             assert all(hits.item(i,"image") and hits.item(i,"text")=="奥拉夫" for i in hits.get_children())
             assert not errors,errors
             captures=[]
