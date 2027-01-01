@@ -16,3 +16,4 @@
 | [loltext-source-1.1.1.zip](https://github.com/whatsup-0322/lolpoketext/releases/download/archive-1.x/loltext-source-1.1.1.zip) | `74a23448e8aa705a7da7fb8fe775d908ad69be4351fe28e1ef5f8988db92473c` |
 | [loltext-source-1.1.0.zip](https://github.com/whatsup-0322/lolpoketext/releases/download/archive-1.x/loltext-source-1.1.0.zip) | `daeb645de471f7aba75d45dd0a28ccc67b10878b0414f678c6d88981ddb3bbf4` |
 | [loltext-windows-1.5.0.zip](https://github.com/whatsup-0322/lolpoketext/releases/download/v1.5.0/loltext-windows-1.5.0.zip) | 0467d1e8dfa4c541d4652a13d7a260e4095074789359068ad937031358032b67 |
+| [loltext-windows-1.5.1.zip](https://github.com/whatsup-0322/lolpoketext/releases/download/v1.5.1/loltext-windows-1.5.1.zip) | b3402019ecbbda09bf64ce321d35e0dda50233a04b546f247443700eebb05596 |

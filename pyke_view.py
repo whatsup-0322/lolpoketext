@@ -16,14 +16,24 @@ def open_book(root, path, scan=False, *, live=False, marks=False, hidden=False, 
     win = root.book = tk.Toplevel(root)
     if hidden:
         win.withdraw()
-    from theme import apply_theme
+    from theme import apply_theme, FONT, INK, PANEL, MINT, TEXT, MUTED
     apply_theme(win)
     win.title("loltext · 派克名单")
-    win.geometry("970x660")
+    win.geometry("1050x710")
     win.minsize(780,560)
-    win.configure(bg="#0c141b",padx=18,pady=16)
-    tk.Label(win,text="派克名单    /    排位手记",font=("Microsoft YaHei UI",15,"bold"),
-             bg="#0c141b",fg="#63e3c4").pack(anchor="w",pady=(0,12))
+    win.configure(bg=INK,padx=18,pady=16)
+    header = tk.Frame(win, bg=INK)
+    header.pack(fill="x", pady=(0, 16))
+    win.pyke_face = photo("派克", win, size=46)
+    tk.Label(header, image=win.pyke_face, bg=MINT, borderwidth=0,
+             highlightthickness=1, highlightbackground=MINT).pack(side="left")
+    brand = tk.Frame(header, bg=INK)
+    brand.pack(side="left", padx=12)
+    tk.Label(brand, text="派克名单", font=(FONT, 16, "bold"), fg=TEXT, bg=INK).pack(anchor="w")
+    tk.Label(brand, text="排位手记   /   仅本机保存", font=(FONT, 9), fg=MUTED, bg=INK).pack(anchor="w")
+    totals = win.mark_totals = tk.StringVar(master=win)
+    tk.Label(header, textvariable=totals, font=(FONT, 10, "bold"), bg=PANEL,
+             fg=MINT, padx=16, pady=10).pack(side="right")
     status = tk.StringVar()
     tk.Label(win,textvariable=status,bg="#0c141b",fg="#d8e6ef",anchor="w").pack(side="bottom",fill="x",pady=(10,0))
     preview = win.note_preview = tk.StringVar(master=win)
@@ -37,7 +47,15 @@ def open_book(root, path, scan=False, *, live=False, marks=False, hidden=False, 
         tabs.add(frame,text="  "+label+"  ")
         pages.append(frame)
     style=ttk.Style(win)
-    style.configure("Book.Treeview",rowheight=36,font=("Microsoft YaHei UI",10),
+    style.configure("Ledger.TNotebook.Tab", padding=(15, 9), background=INK, foreground=MUTED)
+    style.map("Ledger.TNotebook.Tab", background=[("selected","#163b39"),("active",PANEL)],
+              foreground=[("selected",MINT),("active",TEXT)])
+    tabs.configure(style="Ledger.TNotebook")
+    style.configure("Accent.TButton", background=MINT, foreground=INK)
+    style.map("Accent.TButton", background=[("disabled",PANEL),("active","#9cf3df"),("!disabled",MINT)],
+              foreground=[("disabled",MUTED),("!disabled",INK)])
+    style.configure("Book.Treeview.Heading", background="#1d3340", foreground="#c3d7df", padding=(4,8))
+    style.configure("Book.Treeview",rowheight=40,font=("Microsoft YaHei UI",10),
                     background="#15232c",fieldbackground="#15232c",foreground="#eef5fb")
     style.map("Book.Treeview",background=[("selected","#23595a")])
     def bar(page):
@@ -45,7 +63,8 @@ def open_book(root, path, scan=False, *, live=False, marks=False, hidden=False, 
         f.pack(fill="x",pady=(0,8))
         return f
     def button(f,text,fn):
-        b=ttk.Button(f,text=text,command=fn)
+        b=ttk.Button(f,text=text,command=fn,
+                     style="Accent.TButton" if text in ("记入派克名单","一键截图查人") else "TButton")
         b.pack(side="left",padx=3)
         return b
     def table(page,cols):
@@ -56,7 +75,9 @@ def open_book(root, path, scan=False, *, live=False, marks=False, hidden=False, 
             key=name if i else "#0"
             tree.heading(key,text=name)
             tree.column(key,width=width,minwidth=55,anchor="w" if not i else "center")
-        tree.tag_configure("picked",foreground="#ffcf72")
+        tree.tag_configure("picked",foreground="#ffcf72",background="#302a21")
+        tree.tag_configure("player",background="#1a303b",foreground=TEXT,font=(FONT,10,"bold"))
+        tree.tag_configure("repeat",background="#302a21",foreground="#ffcf72",font=(FONT,10,"bold"))
         scroll=ttk.Scrollbar(f,command=tree.yview)
         scroll.pack(side="right",fill="y")
         tree.configure(yscrollcommand=scroll.set)
@@ -80,22 +101,45 @@ def open_book(root, path, scan=False, *, live=False, marks=False, hidden=False, 
     ttk.Label(editor,text="选中一位已点名玩家 · 最多 120 字").pack(side="left",padx=5)
     roster=table(pages[0],[("英雄",150),("玩家",225),("阵营",85),("关系",85),("K/D/A",100),("结果",90),("点名",90)])
     roster.configure(selectmode="extended")
+    mode = tk.StringVar(master=win, value="全部")
+    filters = win.mark_filters = {}
+    def filter_marks(value):
+        mode.set(value)
+        for name, widget in filters.items():
+            widget.configure(style="Accent.TButton" if value == name else "TButton")
+        grouped(0)
+
+    filters_bar = bar(pages[1])
+    for name in ("全部", "重复点名", "有备注"):
+        filters[name] = button(filters_bar, name, lambda value=name: filter_marks(value))
+    filters["全部"].configure(style="Accent.TButton")
+    ttk.Label(filters_bar, text="金色为多局点名  ·  点击玩家查看备注", foreground=MUTED).pack(side="right")
     widgets=[]
     for page in pages[1:3]:
         tools=bar(page)
         query=tk.StringVar()
         ttk.Label(tools,text="搜索玩家、英雄或备注").pack(side="left")
-        ttk.Entry(tools,textvariable=query,width=28).pack(side="left",padx=6)
+        field = ttk.Entry(tools,textvariable=query,width=18)
+        field.pack(side="left",padx=8,expand=True,fill="x")
+        page.search_field = field
+        field.bind("<Escape>", lambda event,q=query:q.set(""))
         button(tools,"清空",lambda q=query:q.set(""))
         button(tools,"回到选中对局",lambda:jump())
         tree=table(page,[("玩家 / 当局英雄",240),("次数 / 对局编号",140),("时间",150),("关系",110),("我方结果",130),("K/D/A",100)])
         widgets.append((query,tree))
+    def focus_search(event):
+        page = pages[tabs.index("current")]
+        if hasattr(page, "search_field"):
+            page.search_field.focus_set()
+            page.search_field.selection_range(0,"end")
+            return "break"
+    win.bind("<Control-f>", focus_search)
     scanbar=bar(pages[3])
     direct=button(scanbar,"一键截图查人",lambda:pick(True))
     upload=button(scanbar,"选择选人截图",lambda:pick())
     button(scanbar,"查相遇记录",lambda:search())
     ttk.Label(scanbar,text="仅本地识别 · 每行一个昵称或昵称#标签，可修改识别结果").pack(side="left",padx=8)
-    names=tk.Text(pages[3],height=6,font=("Microsoft YaHei UI",11))
+    names=tk.Text(pages[3],bg=PANEL,fg=TEXT,insertbackground=MINT,relief="flat",padx=12,pady=8,height=6,font=("Microsoft YaHei UI",11))
     names.pack(fill="x",pady=(0,8))
     hits=table(pages[3],[("英雄",145),("历史昵称",195),("编号",135),("时间",145),("关系",70),("我方结果",105),("K/D/A",95)])
     livebar=bar(pages[4])
@@ -182,17 +226,25 @@ def open_book(root, path, scan=False, *, live=False, marks=False, hidden=False, 
         key=q.get().strip().casefold()
         for group in sorted(groups.values(),key=len,reverse=True):
             items=list(group.values())
+            has_note = any(r["note"] for r in items)
+            if idx == 0 and ((mode.get()=="重复点名" and len(items)<2) or
+                             (mode.get()=="有备注" and not has_note)):
+                continue
             if key and not any(key in (r["summoner_name"]+" "+r["champion_name"]+" "+r["note"]).casefold() for r in items):
                 continue
             n=len(items)
             wins=sum(r["outcome"]=="我方胜" for r in items)
             losses=sum(r["outcome"]=="我方负" for r in items)
-            parent=tree.insert("","end",text=items[0]["summoner_name"],values=(f"{n} 次","",
-                "重复相遇" if idx and n>=2 else "",f"{wins} 胜 {losses} 负" if wins+losses else "我方结果未知"),open=not idx or bool(key))
+            parent=tree.insert("","end",text=items[0]["summoner_name"] + ("  ·  有备注" if has_note else ""),tags=("repeat" if not idx and n>=2 else "player",),
+                values=(f"{n} 次","",
+                ("重复相遇" if idx else "重复点名") if n>=2 else "",f"{wins} 胜 {losses} 负" if wins+losses else "我方结果未知"),open=not idx or bool(key))
             for r in items:
                 tree.insert(parent,"end",iid="g"+str(r["id"]),image=icon(r),text=r["champion_name"],
                     values=("#"+str(r["game_id"]),r["stamp"],r["side"],r["outcome"],r["kda"]))
-        status.set(f"{len(tree.get_children())} 条玩家记录 · 点击名字展开，双击对局回看全员")
+        count = len(tree.get_children())
+        status.set(f"显示 {count} / {len(groups)} 人   ·   Ctrl + F 搜索   ·   双击对局回看全员" if count else
+                   "没有符合条件的玩家，请切换筛选或清空搜索。" if groups or key else
+                   "还没有点名记录，请在「本局与历史」选择玩家并记入派克名单。" if not idx else "暂无相遇记录")
 
     def jump(*_):
         idx=tabs.index("current")
@@ -272,6 +324,14 @@ def open_book(root, path, scan=False, *, live=False, marks=False, hidden=False, 
     def refresh(gid=None):
         with closing(init_db(path)) as db:
             rows[:]=records(db)
+        marked, noted = {}, set()
+        for row in rows:
+            if row["picked"] and not row["self_player"]:
+                marked.setdefault(row["identity"], set()).add(row["game_id"])
+                if row["note"]:
+                    noted.add(row["identity"])
+        repeated = sum(len(games_seen)>1 for games_seen in marked.values())
+        totals.set(f"名单 {len(marked)} 人   ·   重复点名 {repeated} 人   ·   有备注 {len(noted)} 人")
         labels={r["game_id"]:f'{r["stamp"]}   #{r["game_id"]}   {r["outcome"]}' for r in rows}
         ids[:]=labels
         games.configure(values=list(labels.values()))

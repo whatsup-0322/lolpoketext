@@ -1,6 +1,10 @@
 # lolpoketext · 英雄联盟排位相遇记录器
 
-**[下载 Windows 版 v1.5.0](https://github.com/whatsup-0322/lolpoketext/releases/download/v1.5.0/loltext-windows-1.5.0.zip)** · [历史版本](docs/releases.md) · [更新日志](CHANGELOG.md) · [备份与恢复](docs/backup.md)
+**[下载 Windows 版 v1.5.1](https://github.com/whatsup-0322/lolpoketext/releases/download/v1.5.1/loltext-windows-1.5.1.zip)** · [历史版本](docs/releases.md) · [更新日志](CHANGELOG.md) · [备份与恢复](docs/backup.md)
+
+## 1.5.1 · 派克名单
+
+在名单页选择「重复点名」查看跨局多次点名的玩家，选择「有备注」查看写过备注的玩家。按 Ctrl+F 搜索玩家、英雄或备注，在搜索框内按 Esc 清空。顶部人数始终按全部名单统计。
 
 ## 1.5.0 · 排位工作台
 

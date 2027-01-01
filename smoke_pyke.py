@@ -82,6 +82,16 @@ def run():
             tabs.select(1)
             root.update()
             assert len(marks.get_children())==2 and marks.exists("g13") and marks.exists("g14"),errors
+            assert win.pyke_face and win.mark_totals.get() == "名单 2 人   ·   重复点名 0 人   ·   有备注 1 人"
+            win.mark_filters["有备注"].invoke()
+            root.update()
+            assert len(marks.get_children()) == 1 and marks.exists("g13")
+            win.mark_filters["重复点名"].invoke()
+            root.update()
+            assert not marks.get_children()
+            win.mark_filters["全部"].invoke()
+            root.update()
+            assert len(marks.get_children()) == 2
             search_box=next(widgets(tabs.nametowidget(tabs.tabs()[1]),ttk.Entry))
             search_box.insert(0,"配合")
             root.update()
